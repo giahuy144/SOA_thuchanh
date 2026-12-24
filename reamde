@@ -11,8 +11,12 @@ dotnet run --project src/ProductService/ProductService.csproj
 b4 - OrderService (cổng 5104) - quản lý đơn hàng (bài thực hành số 4)
 dotnet run --project src/OrderService/OrderService.csproj
 
-b5 - ReportService (cổng 5105) - báo cáo (bài thực hành số 5)
+b5 - ReportService (cổng 5105) - báo cáo (bài thực hành số 5 & 6)
 dotnet run --project src/ReportService/ReportService.csproj
+
+b6 - CheckoutClient (cổng 5106) - giao diện mua hàng & thống kê (bài thực hành số 6)
+dotnet run --project src/CheckoutClient/CheckoutClient.csproj
+Giao diện: http://localhost:5106
 
 ------------------------------------------------------------
 BÀI THỰC HÀNH SỐ 3 - PRODUCT SERVICE
@@ -99,9 +103,47 @@ Ví dụ nhập giá vốn:
   PUT http://localhost:5105/reports/product-costs/1
   { "unitCost": 120.00 }
 
-Quy ước: đơn hàng Shipped hoặc Delivered được tính là đã bán; các trạng thái
+Quy ước: đơn hàng Shipped, Delivered hoặc Completed được tính là đã bán; các trạng thái
 khác không cộng vào doanh thu. Doanh thu sử dụng giá/line total đã snapshot
 trong đơn hàng. Giá vốn được nhập riêng cho từng sản phẩm vào ReportService;
 đơn hàng có sản phẩm chưa khai báo giá vốn sẽ có lợi nhuận null, tránh báo cáo
 sai như thể chi phí bằng 0. Thời gian lọc áp dụng lên ngày tạo đơn (From gồm,
 To không gồm); tồn kho là số lượng hiện tại từ ProductService.
+
+------------------------------------------------------------
+BÀI THỰC HÀNH SỐ 6 - KẾT NỐI QUY TRÌNH & KIỂM THỬ DỊCH VỤ
+------------------------------------------------------------
+Chạy đủ 5 dịch vụ (LoginService 5101, ProductService 5103, OrderService 5104,
+ReportService 5105, CheckoutClient 5106). AuthenticationService (5102) chỉ cần
+nếu kiểm thử phần phân quyền của bài 2.
+
+Giao diện client thân thiện: http://localhost:5106
+  - Đăng nhập lấy JWT, chọn sản phẩm + số lượng + giá vốn, nhập thông tin khách hàng
+  - Nhấn "Thực hiện toàn bộ quy trình mua hàng": chạy đúng tuần tự API của đề bài,
+    hiển thị nhật ký Request/Response từng bước và bảng thống kê bán hàng.
+Collection Postman: BTH6.postman_collection.json (nhập vào Postman rồi chạy lần lượt;
+  token, orderId, orderReportId, productReportId tự động gán từ response).
+
+Quy trình mua hàng (tất cả đều gửi Authorization: Bearer {token}):
+  1. GET  http://localhost:5103/products                   chọn sản phẩm
+  2. POST http://localhost:5104/orders                     { customer_name, customer_email }
+  3. POST http://localhost:5104/order_items                { order_id, items: [{ product_id, quantity, unit_price }] }
+  4. PUT  http://localhost:5103/products/{id}              { quantity: <tồn kho mới> }
+     (có thêm POST http://localhost:5103/products/{id}/decrease-stock để trừ tồn kho nguyên tử)
+  5. PUT  http://localhost:5104/orders/{id}                { status: "completed" }
+     (giữ nguyên PATCH /orders/{id}/status của bài 4)
+  6. PUT  http://localhost:5105/reports/product-costs/{id} { unit_cost }  nhập giá gốc
+     POST http://localhost:5105/reports/orders             { order_id, customer_name, customer_email, status, items: [{ product_id, total_sold, revenue, cost }] }
+     POST http://localhost:5105/reports/products           { items: [{ product_id, total_sold, revenue, cost }] }
+  7. GET  http://localhost:5105/reports/orders             thống kê báo cáo đơn hàng
+     GET  http://localhost:5105/reports/orders/{id}        chi tiết báo cáo đơn hàng
+     GET  http://localhost:5105/reports/products           thống kê báo cáo sản phẩm
+     GET  http://localhost:5105/reports/products/{id}      chi tiết báo cáo sản phẩm
+
+Lưu ý tương thích:
+  - Mọi API chấp nhận cả camelCase (customerName, productId) lẫn snake_case
+    (customer_name, product_id, unit_price, total_sold...) theo đề bài.
+  - GET /reports/orders và GET /reports/products ưu tiên trả về báo cáo đã tạo ở bước 6
+    nếu có; dùng ?live=true để xem báo cáo tính trực tiếp từ dịch vụ nguồn như bài 5.
+  - POST /reports/orders cũng chấp nhận chỉ { "order_id": 1 }: dịch vụ tự lấy đơn từ
+    OrderService và giá vốn đã nhập để tính báo cáo.

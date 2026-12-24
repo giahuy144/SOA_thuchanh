@@ -4,6 +4,7 @@ using Microsoft.OpenApi.Models;
 using ReportService.Data;
 using ReportService.Services;
 using SOA.Shared;
+using SOA.Shared.Json;
 using SOA.Shared.Security;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -42,7 +43,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.Converters.Add(new SnakeCaseTolerantJsonConverterFactory()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -50,7 +52,8 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Report Service",
         Version = "v1",
-        Description = "Bài thực hành số 5 - báo cáo tồn kho, hàng bán, doanh thu, giá vốn và lợi nhuận; dữ liệu lấy qua API SOA và snapshot/giá vốn lưu trong SQLite riêng."
+        Description = "Bài thực hành số 5 & 6 - báo cáo tồn kho, hàng bán, doanh thu, giá vốn và lợi nhuận; dữ liệu lấy qua API SOA và lưu trong SQLite riêng. "
+                      + "Bài 6 bổ sung POST /reports/orders, POST /reports/products, GET /reports/{type}/{id}."
     });
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
@@ -76,6 +79,23 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
     await db.Database.EnsureCreatedAsync();
+    // reports.db của bài 5 đã tồn tại: đảm bảo bảng báo cáo bài 6 được tạo.
+    await db.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS bth6_reports (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            report_type TEXT NOT NULL,
+            order_id INTEGER NULL,
+            customer_name TEXT NULL,
+            customer_email TEXT NULL,
+            status TEXT NULL,
+            total_sold INTEGER NOT NULL,
+            revenue decimal(14,2) NOT NULL,
+            cost decimal(14,2) NOT NULL,
+            profit decimal(14,2) NOT NULL,
+            lines_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        """);
 }
 
 app.UseSwagger();

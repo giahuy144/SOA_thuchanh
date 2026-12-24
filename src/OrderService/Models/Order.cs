@@ -9,10 +9,15 @@ public static class OrderStatuses
     public const string Confirmed = "Confirmed";
     public const string Shipped = "Shipped";
     public const string Delivered = "Delivered";
+    public const string Completed = "Completed";
     public const string Cancelled = "Cancelled";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { Pending, Confirmed, Shipped, Delivered, Cancelled };
+        { Pending, Confirmed, Shipped, Delivered, Completed, Cancelled };
+
+    /// <summary>Trạng thái được coi là đã bán (tính doanh thu ở ReportService).</summary>
+    public static readonly IReadOnlySet<string> Sales = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { Shipped, Delivered, Completed };
 }
 
 [Table("orders")]
@@ -23,6 +28,9 @@ public sealed class Order
 
     [Required, MaxLength(255), Column("customer_name")]
     public string CustomerName { get; set; } = string.Empty;
+
+    [MaxLength(255), Column("customer_email")]
+    public string? CustomerEmail { get; set; }
 
     [Required, MaxLength(50), Column("status")]
     public string Status { get; set; } = OrderStatuses.Pending;

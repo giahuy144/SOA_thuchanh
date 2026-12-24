@@ -4,6 +4,7 @@ using Microsoft.OpenApi.Models;
 using OrderService.Data;
 using OrderService.Services;
 using SOA.Shared;
+using SOA.Shared.Json;
 using SOA.Shared.Security;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -51,7 +52,8 @@ builder.Services
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<OrderAppService>();
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.Converters.Add(new SnakeCaseTolerantJsonConverterFactory()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -59,7 +61,8 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Order Service",
         Version = "v1",
-        Description = "Bài thực hành số 4 - dịch vụ quản lý đơn hàng độc lập, SQLite riêng, xác thực JWT và kiểm tra sản phẩm qua ProductService."
+        Description = "Bài thực hành số 4 & 6 - dịch vụ quản lý đơn hàng độc lập, SQLite riêng, xác thực JWT và kiểm tra sản phẩm qua ProductService. "
+                      + "Bài 6 bổ sung customer_email, POST /order_items và PUT /orders/{id} (status: completed...)."
     });
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
@@ -85,6 +88,36 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await EnsureCustomerEmailColumnAsync(db);
+}
+
+// orders.db của bài 4 đã tồn tại: bổ sung cột customer_email nếu chưa có.
+static async Task EnsureCustomerEmailColumnAsync(OrderDbContext db)
+{
+    var connection = db.Database.GetDbConnection();
+    await connection.OpenAsync();
+    try
+    {
+        await using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA table_info('orders');";
+        var hasColumn = false;
+        await using (var reader = await pragma.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+                if (string.Equals(reader.GetString(1), "customer_email", StringComparison.OrdinalIgnoreCase))
+                    hasColumn = true;
+        }
+        if (!hasColumn)
+        {
+            await using var alter = connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE orders ADD COLUMN customer_email TEXT NULL;";
+            await alter.ExecuteNonQueryAsync();
+        }
+    }
+    finally
+    {
+        await connection.CloseAsync();
+    }
 }
 
 app.UseSwagger();

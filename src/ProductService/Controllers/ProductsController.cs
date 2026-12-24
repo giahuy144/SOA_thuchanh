@@ -53,18 +53,52 @@ public sealed class ProductsController(IProductService products) : ControllerBas
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
-    /// <summary>Cập nhật thông tin sản phẩm.</summary>
+    /// <summary>
+    /// Cập nhật thông tin sản phẩm (hỗ trợ cập nhật một phần, ví dụ chỉ { "quantity": 8 }
+    /// để cập nhật lại số lượng tồn kho sau khi đặt hàng ở bài thực hành số 6).
+    /// </summary>
     /// <response code="200">Cập nhật thành công.</response>
+    /// <response code="400">Dữ liệu không hợp lệ.</response>
     /// <response code="404">Không có sản phẩm với id này.</response>
     [HttpPut("{id:int}")]
     [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ProductResponse>> Update(int id, [FromBody] ProductRequest request, CancellationToken ct)
+    public async Task<ActionResult<ProductResponse>> Update(int id, [FromBody] UpdateProductRequest request, CancellationToken ct)
     {
-        var updated = await products.UpdateAsync(id, request, ct);
-        return updated is null
-            ? NotFound(new { message = $"Không tìm thấy sản phẩm có id = {id}." })
-            : Ok(updated);
+        try
+        {
+            var updated = await products.UpdateAsync(id, request, ct);
+            return updated is null
+                ? NotFound(new { message = $"Không tìm thấy sản phẩm có id = {id}." })
+                : Ok(updated);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Trừ tồn kho nguyên tử theo số lượng đã đặt (bài thực hành số 6).
+    /// Trả về 409 nếu tồn kho không đủ.
+    /// </summary>
+    [HttpPost("{id:int}/decrease-stock")]
+    [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ProductResponse>> DecreaseStock(
+        int id, [FromBody] DecreaseStockRequest request, CancellationToken ct)
+    {
+        var result = await products.DecreaseStockAsync(id, request.Quantity, ct);
+        if (result is null) return NotFound(new { message = $"Không tìm thấy sản phẩm có id = {id}." });
+        if (result.InsufficientStock)
+            return Conflict(new
+            {
+                message = $"Sản phẩm '{result.Product.Name}' chỉ còn {result.Available}, không đủ để trừ {request.Quantity}.",
+                available = result.Available
+            });
+        return Ok(result.Product);
     }
 
     /// <summary>Xóa một sản phẩm.</summary>

@@ -4,6 +4,7 @@ using Microsoft.OpenApi.Models;
 using ProductService.Data;
 using ProductService.Services;
 using SOA.Shared;
+using SOA.Shared.Json;
 using SOA.Shared.Security;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -71,7 +72,8 @@ builder.Services.AddAuthorization();
 // 4) Nghiệp vụ + MVC + Swagger
 // ---------------------------------------------------------------------------
 builder.Services.AddScoped<IProductService, ProductAppService>();
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.Converters.Add(new SnakeCaseTolerantJsonConverterFactory()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -79,8 +81,9 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Product Service",
         Version = "v1",
-        Description = "Bài thực hành số 3 - Dịch vụ quản lý sản phẩm (CRUD) hoạt động độc lập, "
-                      + "có database riêng và xác thực bằng JWT do LoginService cấp."
+        Description = "Bài thực hành số 3 & 6 - Dịch vụ quản lý sản phẩm (CRUD) hoạt động độc lập, "
+                      + "có database riêng và xác thực bằng JWT do LoginService cấp. "
+                      + "Bài 6 bổ sung PUT /products/{id} cập nhật một phần (số lượng tồn kho) và POST /products/{id}/decrease-stock."
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme

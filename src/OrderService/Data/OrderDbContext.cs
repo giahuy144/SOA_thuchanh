@@ -16,6 +16,7 @@ public sealed class OrderDbContext(DbContextOptions<OrderDbContext> options) : D
             entity.HasKey(order => order.Id);
             entity.Property(order => order.Id).HasColumnName("id").ValueGeneratedOnAdd();
             entity.Property(order => order.CustomerName).HasColumnName("customer_name").HasMaxLength(255).IsRequired();
+            entity.Property(order => order.CustomerEmail).HasColumnName("customer_email").HasMaxLength(255);
             entity.Property(order => order.Status).HasColumnName("status").HasMaxLength(50).IsRequired();
             entity.Property(order => order.TotalAmount).HasColumnName("total_amount").HasColumnType("decimal(12,2)");
             entity.Property(order => order.CreatedAt).HasColumnName("created_at").IsRequired();
