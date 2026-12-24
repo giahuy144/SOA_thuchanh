@@ -1,8 +1,149 @@
 cách chạy:
-b1
-dotnet run --project "D:\SOA\SOA.worktrees\make-it-happen\src\LoginService\LoginService.csproj"
+b1 - LoginService (cổng 5101) - phát hành JWT
+dotnet run --project src/LoginService/LoginService.csproj
 
+b2 - AuthenticationService (cổng 5102) - xác thực JWT
+dotnet run --project src/AuthenticationService/AuthenticationService.csproj
 
-b2
-dotnet run --project "D:\SOA\SOA.worktrees\make-it-happen\src\AuthenticationService\AuthenticationService.csproj"
+b3 - ProductService (cổng 5103) - quản lý sản phẩm (bài thực hành số 3)
+dotnet run --project src/ProductService/ProductService.csproj
 
+b4 - OrderService (cổng 5104) - quản lý đơn hàng (bài thực hành số 4)
+dotnet run --project src/OrderService/OrderService.csproj
+
+b5 - ReportService (cổng 5105) - báo cáo (bài thực hành số 5 & 6)
+dotnet run --project src/ReportService/ReportService.csproj
+
+b6 - CheckoutClient (cổng 5106) - giao diện mua hàng & thống kê (bài thực hành số 6)
+dotnet run --project src/CheckoutClient/CheckoutClient.csproj
+Giao diện: http://localhost:5106
+
+------------------------------------------------------------
+BÀI THỰC HÀNH SỐ 3 - PRODUCT SERVICE
+------------------------------------------------------------
+- Chạy độc lập, database riêng: SQLite (src/ProductService/products.db),
+  tự tạo bảng + seed 3 sản phẩm mẫu ở lần chạy đầu tiên.
+- Giao diện quản lý sản phẩm: http://localhost:5103  (đăng nhập rồi CRUD trực tiếp)
+- Swagger UI: http://localhost:5103/swagger
+- Health check: http://localhost:5103/health
+
+API:
+  GET    /products        lấy danh sách sản phẩm
+  GET    /products/{id}   lấy chi tiết sản phẩm
+  POST   /products        thêm sản phẩm mới
+  PUT    /products/{id}   cập nhật sản phẩm
+  DELETE /products/{id}   xóa sản phẩm
+
+Tất cả API đều yêu cầu header: Authorization: Bearer {token}
+Token lấy từ LoginService (bài thực hành số 2):
+  POST http://localhost:5101/api/login
+  { "userName": "admin", "password": "Admin@123" }
+  hoặc { "userName": "user", "password": "User@123" }
+
+Lưu ý: Jwt Key/Issuer/Audience trong ProductService/appsettings.json phải
+TRÙNG với LoginService thì token mới xác thực được.
+
+------------------------------------------------------------
+BÀI THỰC HÀNH SỐ 4 - ORDER SERVICE
+------------------------------------------------------------
+- Chạy độc lập ở cổng 5104, dùng database SQLite riêng
+  (src/OrderService/orders.db), tự tạo bảng orders + order_items khi khởi chạy.
+- Swagger UI: http://localhost:5104/swagger
+- Health check: http://localhost:5104/health
+- ProductService cần chạy ở cổng 5103 để OrderService kiểm tra sản phẩm và tồn kho.
+  Có thể đổi URL tại Services:ProductServiceUrl trong appsettings.json.
+- OrderService gửi JWT của yêu cầu hiện tại sang ProductService khi kiểm tra sản phẩm.
+  Tài khoản/token dùng chung LoginService như bài thực hành số 3.
+
+API (đều yêu cầu Authorization: Bearer {token}):
+  GET    /orders             lấy danh sách đơn hàng
+  GET    /orders/{id}        lấy chi tiết đơn hàng
+  POST   /orders             tạo đơn, kiểm tra sản phẩm và tồn kho qua ProductService
+  PATCH  /orders/{id}/status cập nhật trạng thái
+  DELETE /orders/{id}        xóa đơn hàng
+
+Ví dụ tạo đơn:
+  POST http://localhost:5104/orders
+  {
+    "customerName": "Nguyen Van A",
+    "items": [
+      { "productId": 1, "quantity": 2 },
+      { "productId": 2, "quantity": 1 }
+    ]
+  }
+
+Trạng thái hợp lệ: Pending, Confirmed, Shipped, Delivered, Cancelled.
+Giá và tên sản phẩm được lưu thành snapshot trong chi tiết đơn; OrderService
+không truy cập trực tiếp cơ sở dữ liệu của ProductService.
+
+------------------------------------------------------------
+BÀI THỰC HÀNH SỐ 5 - REPORT SERVICE
+------------------------------------------------------------
+- Chạy độc lập ở cổng 5105, database SQLite riêng
+  (src/ReportService/reports.db), lưu giá vốn và lịch sử snapshot báo cáo.
+- Swagger UI: http://localhost:5105/swagger
+- Health check: http://localhost:5105/health
+- ProductService (5103) và OrderService (5104) cần chạy để tạo báo cáo.
+  ReportService lấy dữ liệu qua REST API, không truy cập database của service khác.
+- JWT Key/Issuer/Audience dùng chung LoginService. Dùng cùng Bearer token
+  để ReportService có thể chuyển tiếp token khi gọi các service dữ liệu.
+
+API (đều yêu cầu Authorization: Bearer {token}):
+  GET  /reports/products?from=2026-01-01&to=2027-01-01
+       tồn kho hiện tại, số lượng bán, doanh thu, giá vốn và lợi nhuận theo sản phẩm
+  GET  /reports/orders?from=2026-01-01&to=2027-01-01
+       doanh thu, chi phí và lợi nhuận theo đơn hàng
+  PUT  /reports/product-costs/{productId}  nhập/cập nhật giá vốn đơn vị
+  GET  /reports/product-costs              xem giá vốn đã nhập
+  POST /reports/products/snapshot          tạo và lưu snapshot báo cáo sản phẩm
+  POST /reports/orders/snapshot            tạo và lưu snapshot báo cáo đơn hàng
+  GET  /reports/snapshots                  xem lịch sử snapshot đã lưu
+
+Ví dụ nhập giá vốn:
+  PUT http://localhost:5105/reports/product-costs/1
+  { "unitCost": 120.00 }
+
+Quy ước: đơn hàng Shipped, Delivered hoặc Completed được tính là đã bán; các trạng thái
+khác không cộng vào doanh thu. Doanh thu sử dụng giá/line total đã snapshot
+trong đơn hàng. Giá vốn được nhập riêng cho từng sản phẩm vào ReportService;
+đơn hàng có sản phẩm chưa khai báo giá vốn sẽ có lợi nhuận null, tránh báo cáo
+sai như thể chi phí bằng 0. Thời gian lọc áp dụng lên ngày tạo đơn (From gồm,
+To không gồm); tồn kho là số lượng hiện tại từ ProductService.
+
+------------------------------------------------------------
+BÀI THỰC HÀNH SỐ 6 - KẾT NỐI QUY TRÌNH & KIỂM THỬ DỊCH VỤ
+------------------------------------------------------------
+Chạy đủ 5 dịch vụ (LoginService 5101, ProductService 5103, OrderService 5104,
+ReportService 5105, CheckoutClient 5106). AuthenticationService (5102) chỉ cần
+nếu kiểm thử phần phân quyền của bài 2.
+
+Giao diện client thân thiện: http://localhost:5106
+  - Đăng nhập lấy JWT, chọn sản phẩm + số lượng + giá vốn, nhập thông tin khách hàng
+  - Nhấn "Thực hiện toàn bộ quy trình mua hàng": chạy đúng tuần tự API của đề bài,
+    hiển thị nhật ký Request/Response từng bước và bảng thống kê bán hàng.
+Collection Postman: BTH6.postman_collection.json (nhập vào Postman rồi chạy lần lượt;
+  token, orderId, orderReportId, productReportId tự động gán từ response).
+
+Quy trình mua hàng (tất cả đều gửi Authorization: Bearer {token}):
+  1. GET  http://localhost:5103/products                   chọn sản phẩm
+  2. POST http://localhost:5104/orders                     { customer_name, customer_email }
+  3. POST http://localhost:5104/order_items                { order_id, items: [{ product_id, quantity, unit_price }] }
+  4. PUT  http://localhost:5103/products/{id}              { quantity: <tồn kho mới> }
+     (có thêm POST http://localhost:5103/products/{id}/decrease-stock để trừ tồn kho nguyên tử)
+  5. PUT  http://localhost:5104/orders/{id}                { status: "completed" }
+     (giữ nguyên PATCH /orders/{id}/status của bài 4)
+  6. PUT  http://localhost:5105/reports/product-costs/{id} { unit_cost }  nhập giá gốc
+     POST http://localhost:5105/reports/orders             { order_id, customer_name, customer_email, status, items: [{ product_id, total_sold, revenue, cost }] }
+     POST http://localhost:5105/reports/products           { items: [{ product_id, total_sold, revenue, cost }] }
+  7. GET  http://localhost:5105/reports/orders             thống kê báo cáo đơn hàng
+     GET  http://localhost:5105/reports/orders/{id}        chi tiết báo cáo đơn hàng
+     GET  http://localhost:5105/reports/products           thống kê báo cáo sản phẩm
+     GET  http://localhost:5105/reports/products/{id}      chi tiết báo cáo sản phẩm
+
+Lưu ý tương thích:
+  - Mọi API chấp nhận cả camelCase (customerName, productId) lẫn snake_case
+    (customer_name, product_id, unit_price, total_sold...) theo đề bài.
+  - GET /reports/orders và GET /reports/products ưu tiên trả về báo cáo đã tạo ở bước 6
+    nếu có; dùng ?live=true để xem báo cáo tính trực tiếp từ dịch vụ nguồn như bài 5.
+  - POST /reports/orders cũng chấp nhận chỉ { "order_id": 1 }: dịch vụ tự lấy đơn từ
+    OrderService và giá vốn đã nhập để tính báo cáo.

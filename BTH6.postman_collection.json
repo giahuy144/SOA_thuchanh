@@ -1,0 +1,246 @@
+{
+  "info": {
+    "name": "SOA - Bài thực hành số 6 (Quy trình mua hàng & Thống kê)",
+    "description": "Collection kiểm thử đúng thứ tự quy trình theo đề bài BTH6. Chạy lần lượt từng request từ trên xuống; biến token, orderId, orderReportId, productReportId được tự động lấy từ response.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "loginUrl", "value": "http://localhost:5101" },
+    { "key": "productUrl", "value": "http://localhost:5103" },
+    { "key": "orderUrl", "value": "http://localhost:5104" },
+    { "key": "reportUrl", "value": "http://localhost:5105" },
+    { "key": "token", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "orderReportId", "value": "" },
+    { "key": "productReportId", "value": "" },
+    { "key": "productId", "value": "1" },
+    { "key": "quantity", "value": "2" },
+    { "key": "unitPrice", "value": "0" },
+    { "key": "unitCost", "value": "100" },
+    { "key": "customerName", "value": "Nguyen Van A" },
+    { "key": "customerEmail", "value": "nguyenvana@example.com" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "0. Xác thực (LoginService :5101)",
+      "item": [
+        {
+          "name": "POST /api/login - Lấy JWT",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userName\": \"admin\",\n  \"password\": \"Admin@123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{loginUrl}}/api/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.accessToken) {",
+                  "  pm.collectionVariables.set('token', data.accessToken);",
+                  "  console.log('Da luu JWT vao bien token');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Chọn sản phẩm & cập nhật tồn kho (ProductService :5103)",
+      "item": [
+        {
+          "name": "GET /products - Danh sách sản phẩm",
+          "request": {
+            "method": "GET",
+            "url": "{{productUrl}}/products"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const items = pm.response.json();",
+                  "if (Array.isArray(items) && items.length) {",
+                  "  const p = items[0];",
+                  "  pm.collectionVariables.set('productId', p.id);",
+                  "  pm.collectionVariables.set('unitPrice', p.price);",
+                  "  pm.collectionVariables.set('quantity', Math.min(2, p.quantity));",
+                  "  pm.collectionVariables.set('unitCost', Math.round(p.price * 0.6));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /products/:id - Cập nhật lại số lượng sau khi đặt",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 8\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{productUrl}}/products/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Tạo đơn hàng & cập nhật trạng thái (OrderService :5104)",
+      "item": [
+        {
+          "name": "POST /orders - Tạo đơn (customer_name, customer_email)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"{{customerName}}\",\n  \"customer_email\": \"{{customerEmail}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{orderUrl}}/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const order = pm.response.json();",
+                  "if (order.id) pm.collectionVariables.set('orderId', order.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /order_items - Thêm sản phẩm vào đơn",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": {{orderId}},\n  \"items\": [\n    {\n      \"product_id\": {{productId}},\n      \"quantity\": {{quantity}},\n      \"unit_price\": {{unitPrice}}\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{orderUrl}}/order_items"
+          }
+        },
+        {
+          "name": "PUT /orders/:id - Cập nhật trạng thái completed",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{orderUrl}}/orders/{{orderId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Tạo báo cáo & thống kê bán hàng (ReportService :5105)",
+      "item": [
+        {
+          "name": "PUT /reports/product-costs/:id - Nhập giá gốc (cost)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unit_cost\": {{unitCost}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{reportUrl}}/reports/product-costs/{{productId}}"
+          }
+        },
+        {
+          "name": "POST /reports/orders - Tạo báo cáo đơn hàng",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": {{orderId}},\n  \"customer_name\": \"{{customerName}}\",\n  \"customer_email\": \"{{customerEmail}}\",\n  \"status\": \"completed\",\n  \"items\": [\n    {\n      \"product_id\": {{productId}},\n      \"total_sold\": {{quantity}},\n      \"revenue\": {{unitPrice}},\n      \"cost\": {{unitCost}}\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{reportUrl}}/reports/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.id) pm.collectionVariables.set('orderReportId', r.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /reports/products - Tạo báo cáo sản phẩm",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"product_id\": {{productId}},\n      \"total_sold\": {{quantity}},\n      \"revenue\": {{unitPrice}},\n      \"cost\": {{unitCost}}\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{reportUrl}}/reports/products"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.id) pm.collectionVariables.set('productReportId', r.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /reports/orders - Thống kê báo cáo đơn hàng",
+          "request": { "method": "GET", "url": "{{reportUrl}}/reports/orders" }
+        },
+        {
+          "name": "GET /reports/orders/:id - Chi tiết báo cáo đơn hàng",
+          "request": { "method": "GET", "url": "{{reportUrl}}/reports/orders/{{orderReportId}}" }
+        },
+        {
+          "name": "GET /reports/products - Thống kê báo cáo sản phẩm",
+          "request": { "method": "GET", "url": "{{reportUrl}}/reports/products" }
+        },
+        {
+          "name": "GET /reports/products/:id - Chi tiết báo cáo sản phẩm",
+          "request": { "method": "GET", "url": "{{reportUrl}}/reports/products/{{productReportId}}" }
+        }
+      ]
+    }
+  ]
+}
